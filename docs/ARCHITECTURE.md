@@ -177,4 +177,10 @@ Le modèle « hold » est la référence pour mesurer une file d'événements de
 ## Qualité
 
 - Avertissements stricts (`-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow …` ou `/W4 /permissive-`), traités comme des erreurs dans le préréglage `dev`.
+- Sanitizers (option `TRI_SANITIZERS`, préréglage `sanitizers`) :
+  - AddressSanitizer détecte les accès mémoire invalides (débordement, utilisation après libération) et les fuites ;
+  - UndefinedBehaviorSanitizer détecte les comportements indéfinis (débordement d'entier signé, décalage invalide…) ; avec `-fno-sanitize-recover=all`, le premier fait échouer le test ;
+  - `_GLIBCXX_ASSERTIONS` active la vérification des bornes de la bibliothèque standard de GCC ;
+  - les options sont appliquées à tout le projet, dépendances comprises, avant la création des cibles : GoogleTest est donc instrumenté lui aussi.
+- Intégration continue (`.github/workflows/ci.yml`) : Linux GCC et Clang en `dev` et `sanitizers`, Windows MSVC, et une exécution rapide des benchmarks. Trois compilateurs détectent des erreurs différentes ; le code ne dépend d'aucune extension propre à l'un d'eux.
 - GoogleTest et Google Benchmark téléchargés à une version figée et vérifiée par empreinte SHA-256 ; Google Benchmark est intégré comme dépendance `SYSTEM`, pour que nos avertissements stricts ne s'appliquent pas à son code.

@@ -11,6 +11,8 @@ option(TRI_AVERTISSEMENTS_ERREURS "Traiter les avertissements comme des erreurs"
 # Désactivés par défaut : une mesure n'a de sens qu'en mode optimisé
 # (préréglage release).
 option(TRI_BENCHMARKS "Compiler les benchmarks Google Benchmark" OFF)
+# AddressSanitizer et UndefinedBehaviorSanitizer (GCC et Clang, sous Linux).
+option(TRI_SANITIZERS "Instrumenter avec ASan et UBSan" OFF)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # C++ standard strict (-std=c++20 et non -std=gnu++20) pour toutes les
@@ -18,6 +20,12 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(cmake/Avertissements.cmake)
+include(cmake/Sanitizers.cmake)
+
+# Avant toute cible : les options s'appliquent aussi aux dépendances.
+if(TRI_SANITIZERS)
+    tri_activer_sanitizers()
+endif()
 
 # Bibliothèque du domaine : tout le code métier, sans point d'entrée.
 # Les tests, les benchmarks et l'exécutable de simulation s'y lient.

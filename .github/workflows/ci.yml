@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# Une nouvelle poussée sur la même branche annule l'exécution en cours.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.compilateur }} (${{ matrix.preset }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compilateur: [gcc, clang]
+        preset: [dev, sanitizers]
+        include:
+          - compilateur: gcc
+            cxx: g++-14
+          - compilateur: clang
+            cxx: clang++-18
+    env:
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Configurer
+        run: cmake --preset ${{ matrix.preset }}
+
+      - name: Compiler
+        run: cmake --build --preset ${{ matrix.preset }}
+
+      - name: Tester
+        run: ctest --preset ${{ matrix.preset }}
+
+      - name: Exécuter la comparaison des stratégies
+        run: ./build/${{ matrix.preset }}/comparer_strategies
+
+  windows:
+    name: Windows MSVC
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      # Rend cl.exe et Ninja accessibles (invite de commandes développeur).
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configurer
+        run: cmake --preset dev
+
+      - name: Compiler
+        run: cmake --build --preset dev
+
+      - name: Tester
+        run: ctest --preset dev
+
+  benchmarks:
+    name: Benchmarks (compilation et exécution rapide)
+    runs-on: ubuntu-24.04
+    env:
+      CXX: g++-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Compiler en Release
+        run: |
+          cmake --preset release
+          cmake --build --preset release
+
+      # Vérifie que les benchmarks s'exécutent ; les temps d'une machine
+      # partagée ne servent pas de référence.
+      - name: Exécuter une itération de chaque benchmark
+        run: ./build/release/benchmarks/tri_benchmarks --benchmark_min_time=1x

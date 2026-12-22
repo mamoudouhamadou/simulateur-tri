@@ -19,17 +19,35 @@
         "CMAKE_BUILD_TYPE": "Release",
         "TRI_BENCHMARKS": "ON"
       }
+    },
+    {
+      "name": "sanitizers",
+      "displayName": "ASan + UBSan (GCC ou Clang, Linux)",
+      "inherits": "dev",
+      "cacheVariables": {
+        "TRI_SANITIZERS": "ON"
+      }
     }
   ],
   "buildPresets": [
     { "name": "dev", "configurePreset": "dev" },
-    { "name": "release", "configurePreset": "release" }
+    { "name": "release", "configurePreset": "release" },
+    { "name": "sanitizers", "configurePreset": "sanitizers" }
   ],
   "testPresets": [
     {
       "name": "dev",
       "configurePreset": "dev",
       "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "sanitizers",
+      "configurePreset": "sanitizers",
+      "output": { "outputOnFailure": true },
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=1:abort_on_error=1:strict_string_checks=1",
+        "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1"
+      }
     }
   ]
 }

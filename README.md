@@ -1,5 +1,7 @@
 # Simulateur de tri de colis
 
+[![CI](https://github.com/mamoudouhamadou/simulateur-tri/actions/workflows/ci.yml/badge.svg)](https://github.com/mamoudouhamadou/simulateur-tri/actions/workflows/ci.yml)
+
 Simuler un centre de tri de colis (convoyeurs, files d'attente, priorités, sorties) afin de comparer des structures de données et des stratégies de tri, en mesurant leur complexité et leurs performances.
 
 > Projet en cours de développement.
@@ -10,6 +12,8 @@ Simuler un centre de tri de colis (convoyeurs, files d'attente, priorités, sort
 - CMake (préréglages `CMakePresets.json`) et Ninja
 - GoogleTest
 - Google Benchmark
+- AddressSanitizer et UndefinedBehaviorSanitizer
+- GitHub Actions (Linux GCC et Clang, Windows MSVC)
 
 ## Modèle du domaine
 
@@ -150,7 +154,23 @@ cmake --build --preset dev
 ctest --preset dev
 ```
 
-Le préréglage `dev` compile en mode Debug et traite les avertissements comme des erreurs. Le préréglage `release` compile en mode optimisé et ajoute les benchmarks.
+| Préréglage | Usage |
+|---|---|
+| `dev` | Mode Debug, avertissements traités comme des erreurs |
+| `release` | Mode optimisé, avec les benchmarks |
+| `sanitizers` | `dev` instrumenté avec AddressSanitizer et UndefinedBehaviorSanitizer (GCC ou Clang, sous Linux) |
+
+```bash
+cmake --preset sanitizers && cmake --build --preset sanitizers && ctest --preset sanitizers
+```
+
+## Intégration continue
+
+GitHub Actions compile et teste le projet à chaque poussée et à chaque demande de fusion :
+
+- Linux, GCC 14 et Clang 18, avec les préréglages `dev` et `sanitizers` (4 combinaisons) ;
+- Windows, MSVC, préréglage `dev` ;
+- compilation des benchmarks en mode optimisé et exécution d'une itération de chacun, pour vérifier qu'ils fonctionnent (les temps d'une machine partagée ne servent pas de référence).
 
 ## Structure
 
@@ -160,5 +180,6 @@ src/           implémentations
 apps/          exécutables (comparaison des stratégies)
 benchmarks/    mesures Google Benchmark et structures concurrentes
 tests/         tests GoogleTest
-cmake/         fonctions CMake (avertissements du compilateur)
+cmake/         fonctions CMake (avertissements, sanitizers)
+.github/       intégration continue (GitHub Actions)
 ```
