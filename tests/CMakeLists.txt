@@ -18,7 +18,9 @@ add_executable(tri_tests
     test_colis.cpp
     test_convoyeur.cpp
     test_echeancier.cpp
+    test_file_entree.cpp
     test_generateur.cpp
+    test_metriques.cpp
     test_plan_de_tri.cpp
     test_simulation.cpp)
 

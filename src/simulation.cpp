@@ -7,10 +7,15 @@
 
 namespace tri {
 
-Simulation::Simulation(PlanDeTri plan, std::vector<Convoyeur> convoyeurs, Duree duree_traitement)
+Simulation::Simulation(PlanDeTri plan, std::vector<Convoyeur> convoyeurs, Duree duree_traitement,
+                       std::unique_ptr<FileEntree> file_entree)
     : plan_(std::move(plan)),
       convoyeurs_(std::move(convoyeurs)),
-      duree_traitement_(duree_traitement) {
+      duree_traitement_(duree_traitement),
+      attente_(std::move(file_entree)) {
+    if (!attente_) {
+        throw std::invalid_argument("la file d'entree est obligatoire");
+    }
     if (convoyeurs_.size() != plan_.nombre_sorties()) {
         throw std::invalid_argument("il faut exactement un convoyeur par sortie du plan de tri");
     }
@@ -64,7 +69,7 @@ std::size_t Simulation::en_transit() const noexcept {
 
 void Simulation::traiter(const ArriveeColis& evenement) {
     ++stats_.arrives;
-    attente_.push_back(evenement.colis);
+    attente_->ajouter(evenement.colis);
     demarrer_traitement_si_possible();
 }
 
@@ -95,11 +100,14 @@ void Simulation::traiter(const FinTransit& evenement) {
 }
 
 void Simulation::demarrer_traitement_si_possible() {
-    if (en_traitement_ || attente_.empty()) {
+    if (en_traitement_) {
         return;
     }
-    en_traitement_ = attente_.front();
-    attente_.pop_front();
+    // La stratégie choisit le prochain colis ; std::nullopt si la file est vide.
+    en_traitement_ = attente_->retirer();
+    if (!en_traitement_) {
+        return;
+    }
     echeancier_.planifier(maintenant_ + duree_traitement_, FinTraitement{});
 }
 
@@ -108,7 +116,8 @@ void Simulation::livrer(const Colis& colis, NumeroSortie sortie, bool deborde) {
     if (deborde) {
         ++stats_.debordements;
     }
-    livraisons_.push_back(Livraison{colis.id(), sortie, colis.arrivee(), maintenant_, deborde});
+    livraisons_.push_back(
+        Livraison{colis.id(), colis.priorite(), sortie, colis.arrivee(), maintenant_, deborde});
 }
 
 }  // namespace tri

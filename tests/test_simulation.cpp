@@ -2,11 +2,14 @@
 
 #include <chrono>
 #include <cstddef>
+#include <memory>
 #include <stdexcept>
 #include <vector>
 
 #include "fabriques.hpp"
+#include "tri/file_entree.hpp"
 #include "tri/generateur.hpp"
+#include "tri/metriques.hpp"
 #include "tri/simulation.hpp"
 
 using namespace std::chrono_literals;
@@ -27,12 +30,14 @@ namespace {
 constexpr auto duree_traitement = 100ms;
 constexpr auto duree_transit = 1'000ms;
 
-Simulation un_centre(std::size_t capacite_convoyeurs = 10) {
+Simulation un_centre(std::size_t capacite_convoyeurs = 10,
+                     std::unique_ptr<tri::FileEntree> strategie = std::make_unique<tri::FileFifo>()) {
     PlanDeTri plan(3, NumeroSortie{2});
     plan.associer(CodeDestination::depuis("G1V"), NumeroSortie{0});
     plan.associer(CodeDestination::depuis("H2X"), NumeroSortie{1});
     std::vector<Convoyeur> convoyeurs(3, Convoyeur(capacite_convoyeurs, duree_transit));
-    return Simulation(std::move(plan), std::move(convoyeurs), duree_traitement);
+    return Simulation(std::move(plan), std::move(convoyeurs), duree_traitement,
+                      std::move(strategie));
 }
 
 // Conservation : aucun colis n'est créé ni perdu.
@@ -204,4 +209,78 @@ TEST(Simulation, EstDeterministe) {
     };
 
     EXPECT_EQ(executer(), executer());
+}
+
+TEST(Simulation, RefuseUneFileDEntreeAbsente) {
+    PlanDeTri plan(1, NumeroSortie{0});
+    std::vector<Convoyeur> un(1, Convoyeur(5, duree_transit));
+
+    EXPECT_THROW((Simulation{plan, un, duree_traitement, nullptr}), std::invalid_argument);
+}
+
+TEST(Simulation, IndiqueSaStrategie) {
+    EXPECT_EQ(un_centre().strategie(), "fifo");
+    EXPECT_EQ(un_centre(10, std::make_unique<tri::FilePrioritaire>()).strategie(), "priorite");
+}
+
+TEST(Simulation, AvecLaPrioriteStricteUnExpressDoubleLesEconomiquesEnAttente) {
+    Simulation simulation = un_centre(10, std::make_unique<tri::FilePrioritaire>());
+    simulation.ajouter_arrivee(un_colis(1, Priorite::Economique, 0ms, "G1V"));
+    simulation.ajouter_arrivee(un_colis(2, Priorite::Economique, 10ms, "G1V"));
+    simulation.ajouter_arrivee(un_colis(3, Priorite::Express, 20ms, "G1V"));
+
+    simulation.executer();
+
+    // Le colis 1 est pris dès son arrivée (trieuse libre). À 100 ms, la file
+    // contient 2 (économique) et 3 (express) : l'express passe d'abord.
+    ASSERT_EQ(simulation.livraisons().size(), 3U);
+    EXPECT_EQ(simulation.livraisons()[0].colis, IdColis{1});
+    EXPECT_EQ(simulation.livraisons()[1].colis, IdColis{3});
+    EXPECT_EQ(simulation.livraisons()[2].colis, IdColis{2});
+}
+
+namespace {
+
+// Centre surchargé (une arrivée toutes les 90 ms pour 100 ms de traitement),
+// alimenté par le même flux quelle que soit la stratégie.
+tri::Rapport mesurer_en_surcharge(std::unique_ptr<tri::FileEntree> strategie) {
+    Simulation simulation = un_centre(50, std::move(strategie));
+    tri::GenerateurColis generateur({
+        .graine = 314,
+        .intervalle_moyen = 90ms,
+        .destinations = {CodeDestination::depuis("G1V"), CodeDestination::depuis("H2X")},
+    });
+    for (const tri::Colis& colis : generateur.generer(3'000)) {
+        simulation.ajouter_arrivee(colis);
+    }
+    simulation.executer();
+    return tri::analyser(simulation.livraisons());
+}
+
+const tri::MesuresSejour& mesures(const tri::Rapport& rapport, Priorite priorite) {
+    return rapport.par_priorite[static_cast<std::size_t>(priorite)];
+}
+
+}  // namespace
+
+TEST(Strategies, LaPrioriteStricteAccelereLesExpressParRapportALaFifo) {
+    const tri::Rapport fifo = mesurer_en_surcharge(std::make_unique<tri::FileFifo>());
+    const tri::Rapport stricte = mesurer_en_surcharge(std::make_unique<tri::FilePrioritaire>());
+
+    EXPECT_LT(mesures(stricte, Priorite::Express).moyenne,
+              mesures(fifo, Priorite::Express).moyenne);
+    // Tous les colis sont livrés dans les deux cas : seul l'ordre change.
+    EXPECT_EQ(fifo.global.nombre, stricte.global.nombre);
+}
+
+TEST(Strategies, LeVieillissementLimiteLaFamineDesEconomiques) {
+    const tri::Rapport stricte = mesurer_en_surcharge(std::make_unique<tri::FilePrioritaire>());
+    const tri::Rapport vieillissement =
+        mesurer_en_surcharge(std::make_unique<tri::FileAvecVieillissement>(5s));
+
+    EXPECT_LT(mesures(vieillissement, Priorite::Economique).maximum,
+              mesures(stricte, Priorite::Economique).maximum);
+    // En contrepartie, les express attendent un peu plus qu'en priorité stricte.
+    EXPECT_GE(mesures(vieillissement, Priorite::Express).moyenne,
+              mesures(stricte, Priorite::Express).moyenne);
 }

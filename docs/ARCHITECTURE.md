@@ -4,7 +4,9 @@
 
 Le code métier se trouve en entier dans une bibliothèque statique, `tri::noyau`, sans point d'entrée. Les tests, les mesures de performance et l'exécutable de simulation se lient à cette bibliothèque. Ainsi, le code testé est exactement celui qui est exécuté.
 
-L'exigence C++20 est déclarée sur la cible (`target_compile_features`) et non par une variable globale : toute cible liée à `tri::noyau` en hérite.
+L'exigence C++20 est déclarée sur la cible (`target_compile_features`) et non par une variable globale : toute cible liée à `tri::noyau` en hérite. Les extensions du compilateur sont désactivées pour tout le projet (`-std=c++20` et non `-std=gnu++20`), afin que le code reste portable entre GCC, Clang et MSVC.
+
+L'exécutable `comparer_strategies` (dossier `apps/`) compare les stratégies de file d'entrée sur un même flux de colis.
 
 ## Modèle du domaine
 
@@ -60,9 +62,9 @@ Le temps ne s'écoule pas en continu : la simulation extrait l'événement le pl
 Parcours d'un colis :
 
 ```
-arrivée → file d'entrée (FIFO) → trieuse → convoyeur de sa sortie → goulotte
-                                     │
-                                     └─ convoyeur plein → goulotte de rejet (débordement)
+arrivée → file d'entrée (stratégie) → trieuse → convoyeur de sa sortie → goulotte
+                                         │
+                                         └─ convoyeur plein → goulotte de rejet (débordement)
 ```
 
 ### Événements
@@ -101,6 +103,38 @@ Flux de colis pseudo-aléatoire, entièrement déterminé par une graine.
 - Arrivées : intervalles de loi exponentielle (processus de Poisson), tirés par la méthode de l'inverse : `-moyenne × ln(1 - U)`.
 - Destinations et poids : tirages uniformes ; priorités : tirage pondéré.
 - Reproductibilité multiplateforme : le moteur `std::mt19937_64` est entièrement spécifié par la norme, mais l'algorithme des distributions standard (`std::uniform_int_distribution`, etc.) varie selon la bibliothèque. Les distributions sont donc écrites à la main : entier uniforme sans biais par rejet, réel uniforme sur 53 bits.
+
+## Stratégies de file d'entrée
+
+La file d'entrée décide quel colis la trieuse traite ensuite. La simulation reçoit sa stratégie à la construction (`std::unique_ptr<FileEntree>`, FIFO par défaut).
+
+### Interface virtuelle plutôt que `std::variant`
+
+Les événements forment un ensemble fermé, connu de la simulation : un `std::variant` convient. Les stratégies forment au contraire un ensemble ouvert : on doit pouvoir en ajouter une sans modifier la simulation. D'où une classe de base abstraite, `FileEntree`. L'appel virtuel n'a lieu qu'une fois par colis : son coût est négligeable. La copie et le déplacement sont supprimés dans la classe de base, pour empêcher toute troncature (*slicing*).
+
+### Implémentations
+
+| Stratégie | Structure | `ajouter` | `retirer` | Ordre de passage |
+|---|---|---|---|---|
+| `FileFifo` | `std::deque` | O(1) | O(1) | Ordre d'arrivée |
+| `FilePrioritaire` | Tas binaire | O(log n) | O(log n) | `est_plus_urgent` : priorité, puis arrivée, puis identifiant |
+| `FileAvecVieillissement` | Tas binaire | O(log n) | O(log n) | Échéance virtuelle croissante |
+
+Les deux files à tas partagent un modèle de classe, `detail::FileEnTas<PlusUrgent>`. Le comparateur est un paramètre de modèle : il est connu à la compilation et peut être intégré en ligne (*inlining*).
+
+### Vieillissement en temps constant
+
+Le vieillissement fait gagner à un colis un niveau de priorité par pas d'attente. À l'instant t, sa priorité effective vaut `priorité + (t - arrivée) / pas`. Pour comparer deux colis au même instant t, t s'annule : il suffit de comparer leur **échéance virtuelle**, `arrivée - priorité × pas`, la plus petite passant en premier.
+
+Cette échéance ne dépend pas du temps : l'ordre entre deux colis ne change jamais, et un tas ordinaire suffit. Sans cette propriété, il faudrait recalculer les priorités et reconstruire le tas à chaque extraction, en O(n).
+
+Cas limites : un pas qui tend vers zéro donne la FIFO ; un pas qui tend vers l'infini donne la priorité stricte.
+
+## Métriques
+
+`analyser` calcule le temps de séjour (de l'arrivée à la goulotte) par priorité et pour l'ensemble des colis : nombre, moyenne, 95e centile et maximum, ainsi que le nombre de débordements.
+
+Le centile utilise la méthode du rang le plus proche. Il est obtenu par `std::nth_element`, un algorithme de sélection en O(n) en moyenne, plutôt que par un tri complet en O(n log n) : seul le k-ième élément est utile.
 
 ## Qualité
 

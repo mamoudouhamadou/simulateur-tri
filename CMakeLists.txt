@@ -10,6 +10,9 @@ option(TRI_TESTS "Compiler les tests GoogleTest" ${PROJECT_IS_TOP_LEVEL})
 option(TRI_AVERTISSEMENTS_ERREURS "Traiter les avertissements comme des erreurs" OFF)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+# C++ standard strict (-std=c++20 et non -std=gnu++20) pour toutes les
+# cibles : du code portable entre GCC, Clang et MSVC.
+set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(cmake/Avertissements.cmake)
 
@@ -20,7 +23,9 @@ add_library(tri_noyau
     src/colis.cpp
     src/convoyeur.cpp
     src/echeancier.cpp
+    src/file_entree.cpp
     src/generateur.cpp
+    src/metriques.cpp
     src/plan_de_tri.cpp
     src/simulation.cpp)
 add_library(tri::noyau ALIAS tri_noyau)
@@ -29,8 +34,12 @@ target_include_directories(tri_noyau PUBLIC ${PROJECT_SOURCE_DIR}/include)
 # Exiger C++20 par la cible (et non par une variable globale) :
 # toute cible qui se lie à tri::noyau hérite de cette exigence.
 target_compile_features(tri_noyau PUBLIC cxx_std_20)
-set_target_properties(tri_noyau PROPERTIES CXX_EXTENSIONS OFF)
 tri_activer_avertissements(tri_noyau)
+
+# Exécutable de comparaison des stratégies de file d'entrée.
+add_executable(comparer_strategies apps/comparer_strategies.cpp)
+target_link_libraries(comparer_strategies PRIVATE tri::noyau)
+tri_activer_avertissements(comparer_strategies)
 
 if(TRI_TESTS)
     enable_testing()

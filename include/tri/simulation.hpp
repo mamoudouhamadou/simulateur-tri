@@ -1,15 +1,18 @@
 #pragma once
 
 #include <cstddef>
-#include <deque>
+#include <memory>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 #include "tri/colis.hpp"
 #include "tri/convoyeur.hpp"
 #include "tri/echeancier.hpp"
+#include "tri/file_entree.hpp"
 #include "tri/identifiants.hpp"
 #include "tri/plan_de_tri.hpp"
+#include "tri/priorite.hpp"
 #include "tri/temps.hpp"
 
 namespace tri {
@@ -17,6 +20,7 @@ namespace tri {
 // Trace d'un colis arrivé dans sa goulotte.
 struct Livraison {
     IdColis colis;
+    Priorite priorite;
     NumeroSortie sortie;
     Instant arrivee;    // entrée dans le centre
     Instant livraison;  // arrivée dans la goulotte
@@ -36,7 +40,7 @@ struct Statistiques {
 // Simulation à événements discrets d'un centre de tri.
 //
 // Parcours d'un colis :
-//   arrivée → file d'attente d'entrée (FIFO) → trieuse (un colis à la fois,
+//   arrivée → file d'attente d'entrée (stratégie au choix) → trieuse (un colis à la fois,
 //   durée de traitement fixe) → convoyeur de sa sortie (durée de transit)
 //   → goulotte.
 // Si le convoyeur de la sortie est plein, le colis déborde vers la goulotte
@@ -50,7 +54,9 @@ public:
     // Un convoyeur par sortie du plan (rejet compris). Lance
     // std::invalid_argument si le nombre de convoyeurs ne correspond pas
     // ou si la durée de traitement n'est pas strictement positive.
-    Simulation(PlanDeTri plan, std::vector<Convoyeur> convoyeurs, Duree duree_traitement);
+    // La file d'entrée décide de l'ordre de passage à la trieuse (FIFO par défaut).
+    Simulation(PlanDeTri plan, std::vector<Convoyeur> convoyeurs, Duree duree_traitement,
+               std::unique_ptr<FileEntree> file_entree = std::make_unique<FileFifo>());
 
     // Planifie l'arrivée d'un colis à son instant d'arrivée. Lance
     // std::invalid_argument si cet instant est déjà passé.
@@ -70,7 +76,8 @@ public:
     [[nodiscard]] const Statistiques& statistiques() const noexcept { return stats_; }
     [[nodiscard]] const std::vector<Livraison>& livraisons() const noexcept { return livraisons_; }
 
-    [[nodiscard]] std::size_t en_attente() const noexcept { return attente_.size(); }
+    [[nodiscard]] std::size_t en_attente() const noexcept { return attente_->taille(); }
+    [[nodiscard]] std::string_view strategie() const noexcept { return attente_->nom(); }
     [[nodiscard]] bool trieuse_occupee() const noexcept { return en_traitement_.has_value(); }
     [[nodiscard]] std::size_t en_transit() const noexcept;
 
@@ -89,7 +96,9 @@ private:
     Echeancier echeancier_;
     Instant maintenant_{};
 
-    std::deque<Colis> attente_;
+    // unique_ptr : la simulation est seule propriétaire de sa stratégie ;
+    // elle devient donc déplaçable mais non copiable.
+    std::unique_ptr<FileEntree> attente_;
     std::optional<Colis> en_traitement_;
 
     Statistiques stats_;
