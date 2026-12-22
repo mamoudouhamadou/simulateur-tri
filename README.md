@@ -2,13 +2,14 @@
 
 Simuler un centre de tri de colis (convoyeurs, files d'attente, priorités, sorties) afin de comparer des structures de données et des stratégies de tri, en mesurant leur complexité et leurs performances.
 
-> Projet en cours de développement. Les mesures de performance des structures de données seront ajoutées.
+> Projet en cours de développement.
 
 ## Stack
 
 - C++20
 - CMake (préréglages `CMakePresets.json`) et Ninja
 - GoogleTest
+- Google Benchmark
 
 ## Modèle du domaine
 
@@ -60,6 +61,70 @@ Reproduire les mesures :
 ./build/dev/comparer_strategies
 ```
 
+## Mesures de performance des structures de données
+
+Chaque structure du noyau est mesurée avec Google Benchmark contre des structures concurrentes de même interface (`benchmarks/alternatives.hpp`), elles-mêmes vérifiées par des tests. Temps CPU par opération, mode Release (`-O3`), GCC 15.2 sous Windows, processeur 4 cœurs à 2,2 GHz (cache L2 de 256 Kio par cœur, L3 de 6 Mio). Les valeurs absolues varient d'une exécution à l'autre selon la charge de la machine ; les rapports entre structures sont restés stables sur deux exécutions.
+
+### Table d'acheminement : recherche d'une sortie
+
+| Codes associés (n) | `unordered_map` (noyau) | `map` | vecteur trié | table directe |
+|---|---|---|---|---|
+| 8 | 59 ns | 32 ns | 35 ns | **4,5 ns** |
+| 64 | 64 ns | 61 ns | 70 ns | **5,5 ns** |
+| 512 | 82 ns | 107 ns | 88 ns | **5,7 ns** |
+| 3 600 | 58 ns | 195 ns | 120 ns | **3,4 ns** |
+
+- `map` et le vecteur trié croissent en O(log n) ; `unordered_map` reste constant en moyenne.
+- La **table directe** (une case par code possible, 6 760 cases, 13,5 Kio) est 8 à 17 fois plus rapide que `unordered_map` : pas de hachage, pas de liste chaînée dans les alvéoles, et une table qui tient dans le cache. Elle exploite toutefois le format des codes canadiens, que les autres structures ignorent.
+
+### File bornée du convoyeur : un dépôt et un retrait
+
+| Colis en file (n) | `std::deque` (noyau) | tampon circulaire | liste chaînée |
+|---|---|---|---|
+| 16 | 14,1 ns | **11,2 ns** | 75 ns |
+| 4 096 | 13,1 ns | **9,8 ns** | 105 ns |
+| 65 536 | 19,0 ns | **8,8 ns** | 127 ns |
+
+- Les trois structures sont en O(1) ; seule la constante diffère.
+- Le tampon circulaire (un tableau alloué une fois) est 1,3 à 2,2 fois plus rapide que `std::deque`, qui alloue et libère des blocs au fil des dépôts.
+- La liste chaînée, avec une allocation par colis et des nœuds dispersés en mémoire, est 5 à 8 fois plus lente que `std::deque`.
+
+### Échéancier : modèle « hold » (extraire le prochain événement, en planifier un nouveau)
+
+| Événements en attente (n) | tas sur `std::vector` (noyau) | `std::priority_queue` | `std::set` |
+|---|---|---|---|
+| 64 | 98 ns | 80 ns | 433 ns |
+| 4 096 | 161 ns | 222 ns | 851 ns |
+| 262 144 | **816 ns** | 1 074 ns | 1 923 ns |
+
+- Le tas binaire est 2,4 à 5,3 fois plus rapide que l'arbre rouge-noir (`std::set`), pour la même complexité O(log n) : un tableau contigu, sans allocation par événement.
+- L'écart avec `std::priority_queue` (copie obligatoire de l'événement extrait) est faible et variable d'une exécution à l'autre.
+- Le temps croît plus vite que log n à partir de 4 096 événements : un événement occupe 56 octets, si bien que 4 096 événements remplissent le cache L2 et 262 144 événements (14,7 Mio) dépassent le cache L3. Chaque niveau du tas devient alors un accès à la mémoire principale. La notation O ignore ce coût, que la mesure révèle.
+
+### Simulation complète (charge de 95 %)
+
+| Colis simulés (n) | FIFO | Priorité stricte | Vieillissement |
+|---|---|---|---|
+| 1 000 | 1,1 ms | 1,1 ms | 0,8 ms |
+| 16 000 | 27 ms | 22 ms | 28 ms |
+| 256 000 | 500 ms | 484 ms | 547 ms |
+
+Google Benchmark ajuste ces mesures à une courbe en O(n log n) avec une erreur quadratique moyenne de 4 à 10 %, conformément à l'analyse (trois événements par colis, chacun en O(log n)). Le débit est d'environ 500 000 à 900 000 colis par seconde.
+
+Reproduire les mesures (préréglage optimisé, qui active les benchmarks) :
+
+```bash
+cmake --preset release
+```
+
+```bash
+cmake --build --preset release
+```
+
+```bash
+./build/release/benchmarks/tri_benchmarks
+```
+
 ## Compiler et tester
 
 Prérequis : CMake 3.25 ou plus récent, Ninja et un compilateur C++20 avec `<format>` (GCC 13+, Clang 17+ ou MSVC 19.34+).
@@ -76,7 +141,7 @@ cmake --build --preset dev
 ctest --preset dev
 ```
 
-Le préréglage `dev` compile en mode Debug et traite les avertissements comme des erreurs. Le préréglage `release` compile en mode optimisé.
+Le préréglage `dev` compile en mode Debug et traite les avertissements comme des erreurs. Le préréglage `release` compile en mode optimisé et ajoute les benchmarks.
 
 ## Structure
 
@@ -84,6 +149,7 @@ Le préréglage `dev` compile en mode Debug et traite les avertissements comme d
 include/tri/   en-têtes publics du domaine
 src/           implémentations
 apps/          exécutables (comparaison des stratégies)
+benchmarks/    mesures Google Benchmark et structures concurrentes
 tests/         tests GoogleTest
 cmake/         fonctions CMake (avertissements du compilateur)
 ```

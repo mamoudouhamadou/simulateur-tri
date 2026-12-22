@@ -16,7 +16,8 @@
       "displayName": "Optimisé (Release, Ninja)",
       "inherits": "dev",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release"
+        "CMAKE_BUILD_TYPE": "Release",
+        "TRI_BENCHMARKS": "ON"
       }
     }
   ],

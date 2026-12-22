@@ -40,7 +40,7 @@ File FIFO de capacité bornée, implémentée avec `std::deque`.
 | `retirer` (retrait en tête) | O(1) |
 | `prochain` (consultation) | O(1) |
 
-Un `std::vector` imposerait un retrait en tête en O(n). Un dépôt sur un convoyeur plein est refusé (`[[nodiscard]] bool`) : la décision (attendre, dévier) revient à l'appelant. Une file circulaire sur un tableau fixe sera comparée lors des mesures de performance.
+Un `std::vector` imposerait un retrait en tête en O(n). Un dépôt sur un convoyeur plein est refusé (`[[nodiscard]] bool`) : la décision (attendre, dévier) revient à l'appelant. Un tampon circulaire et une liste chaînée sont comparés à `std::deque` dans la section « Mesures de performance ».
 
 ### `PlanDeTri`
 
@@ -136,7 +136,35 @@ Cas limites : un pas qui tend vers zéro donne la FIFO ; un pas qui tend vers l'
 
 Le centile utilise la méthode du rang le plus proche. Il est obtenu par `std::nth_element`, un algorithme de sélection en O(n) en moyenne, plutôt que par un tri complet en O(n log n) : seul le k-ième élément est utile.
 
+## Mesures de performance
+
+### Méthode
+
+- Google Benchmark, compilé uniquement avec le préréglage `release` (option `TRI_BENCHMARKS`) : une mesure en mode Debug n'a pas de sens.
+- Chaque structure du noyau est comparée à des structures concurrentes de même interface, regroupées dans `benchmarks/alternatives.hpp`. Les tests (`tests/test_alternatives.cpp`) vérifient qu'elles produisent exactement les mêmes résultats que la structure du noyau : une comparaison n'a de valeur que si le travail effectué est identique.
+- Les données d'entrée (codes, décalages, colis) sont générées avant la boucle mesurée, avec une graine fixe.
+- `benchmark::DoNotOptimize` reçoit une variable, et non un temporaire : le compilateur doit supposer qu'elle est lue, et ne peut donc pas supprimer le calcul mesuré.
+- Plusieurs tailles d'entrée par structure ; Google Benchmark ajuste les temps à la complexité attendue (`Complexity`) et rapporte l'erreur de l'ajustement.
+
+### Familles mesurées
+
+| Benchmark | Structure du noyau | Concurrentes | Opération mesurée |
+|---|---|---|---|
+| `Plan/*` | `std::unordered_map` | `std::map`, vecteur trié, table à adressage direct | Recherche d'une sortie |
+| `FileBornee/*` | `std::deque` | tampon circulaire, liste chaînée | Un dépôt et un retrait en régime établi |
+| `Echeancier/*` | tas sur `std::vector` | `std::priority_queue`, `std::set` | Modèle « hold » : extraire, puis planifier |
+| `Simulation/*` | — | trois stratégies de file d'entrée | Simulation complète de n colis |
+
+Le modèle « hold » est la référence pour mesurer une file d'événements de simulation : la taille de l'échéancier reste constante, et chaque itération reproduit le cycle de la simulation.
+
+### Enseignements
+
+- **La complexité ne suffit pas à choisir.** Le tas binaire et `std::set` sont tous deux en O(log n), mais le tas est 2,4 à 5,3 fois plus rapide : un tableau contigu, sans allocation par élément.
+- **La hiérarchie de la mémoire est visible.** Le coût d'une opération sur l'échéancier croît plus vite que log n quand les événements (56 octets chacun) dépassent le cache L2, puis le cache L3.
+- **Une structure spécialisée bat une structure générique** quand le domaine le permet : la table à adressage direct exploite le format fixe des codes de destination.
+- Les résultats chiffrés figurent dans le [README](../README.md#mesures-de-performance-des-structures-de-données).
+
 ## Qualité
 
 - Avertissements stricts (`-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow …` ou `/W4 /permissive-`), traités comme des erreurs dans le préréglage `dev`.
-- GoogleTest téléchargé à une version figée et vérifiée par empreinte SHA-256.
+- GoogleTest et Google Benchmark téléchargés à une version figée et vérifiée par empreinte SHA-256 ; Google Benchmark est intégré comme dépendance `SYSTEM`, pour que nos avertissements stricts ne s'appliquent pas à son code.

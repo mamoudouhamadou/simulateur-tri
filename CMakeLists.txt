@@ -8,6 +8,9 @@ project(simulateur_tri
 # Options du projet
 option(TRI_TESTS "Compiler les tests GoogleTest" ${PROJECT_IS_TOP_LEVEL})
 option(TRI_AVERTISSEMENTS_ERREURS "Traiter les avertissements comme des erreurs" OFF)
+# Désactivés par défaut : une mesure n'a de sens qu'en mode optimisé
+# (préréglage release).
+option(TRI_BENCHMARKS "Compiler les benchmarks Google Benchmark" OFF)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # C++ standard strict (-std=c++20 et non -std=gnu++20) pour toutes les
@@ -44,4 +47,8 @@ tri_activer_avertissements(comparer_strategies)
 if(TRI_TESTS)
     enable_testing()
     add_subdirectory(tests)
+endif()
+
+if(TRI_BENCHMARKS)
+    add_subdirectory(benchmarks)
 endif()

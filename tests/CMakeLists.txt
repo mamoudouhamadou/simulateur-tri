@@ -14,6 +14,7 @@ set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 add_executable(tri_tests
+    test_alternatives.cpp
     test_code_destination.cpp
     test_colis.cpp
     test_convoyeur.cpp
@@ -25,6 +26,8 @@ add_executable(tri_tests
     test_simulation.cpp)
 
 target_link_libraries(tri_tests PRIVATE tri::noyau GTest::gtest_main)
+# Les structures concurrentes des benchmarks sont aussi testées.
+target_include_directories(tri_tests PRIVATE ${PROJECT_SOURCE_DIR}/benchmarks)
 tri_activer_avertissements(tri_tests)
 
 # Chaque TEST() devient un test CTest distinct.
