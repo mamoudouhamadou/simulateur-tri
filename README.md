@@ -4,7 +4,12 @@
 
 Simuler un centre de tri de colis (convoyeurs, files d'attente, priorités, sorties) afin de comparer des structures de données et des stratégies de tri, en mesurant leur complexité et leurs performances.
 
-> Projet en cours de développement.
+## Résultats principaux
+
+- **Stratégies de file d'entrée** : à charge égale, le séjour moyen est identique pour toutes les stratégies (loi de conservation de Kleinrock) ; seule sa répartition change. À 95 % de charge, une priorité avec vieillissement réduit de 39 % l'attente maximale des colis économiques sans pénaliser les express.
+- **Structures de données** : une table à adressage direct recherche une sortie 8 à 17 fois plus vite que `std::unordered_map` ; un tas binaire sur `std::vector` est 2,4 à 5,3 fois plus rapide que `std::set` pour la même complexité O(log n).
+- **Optimisation mesurée** : l'adoption des structures les plus rapides n'a produit aucun gain mesurable sur la simulation complète, comme le prévoit la loi d'Amdahl. Le coût est dominé par l'échéancier.
+- **Qualité** : 86 tests, simulation déterministe, compilation sans avertissement avec GCC, Clang et MSVC, tests sous AddressSanitizer et UndefinedBehaviorSanitizer en intégration continue.
 
 ## Stack
 

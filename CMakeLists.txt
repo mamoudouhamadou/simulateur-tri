@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(simulateur_tri
-    VERSION 0.1.0
+    VERSION 1.0.0
     DESCRIPTION "Simulateur de centre de tri de colis"
     LANGUAGES CXX)
 
