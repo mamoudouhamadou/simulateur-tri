@@ -2,7 +2,7 @@
 
 ## Organisation du code
 
-Tout le code métier se trouve dans une bibliothèque statique, `tri::noyau`, sans point d'entrée. Les tests, les mesures de performance et l'exécutable de simulation se lient à cette bibliothèque. Ainsi, le code testé est exactement celui qui est exécuté.
+Le code métier se trouve en entier dans une bibliothèque statique, `tri::noyau`, sans point d'entrée. Les tests, les mesures de performance et l'exécutable de simulation se lient à cette bibliothèque. Ainsi, le code testé est exactement celui qui est exécuté.
 
 L'exigence C++20 est déclarée sur la cible (`target_compile_features`) et non par une variable globale : toute cible liée à `tri::noyau` en hérite.
 
@@ -50,6 +50,57 @@ Table d'acheminement implémentée avec `std::unordered_map<CodeDestination, Num
 | `sortie_pour` | O(1) | O(n) |
 
 Un `std::map` offrirait O(log n) et un parcours ordonné, dont le tri n'a pas besoin. Un code inconnu est dirigé vers la sortie de rejet plutôt que de provoquer une erreur : un colis mal adressé ne doit pas arrêter le centre de tri.
+
+## Simulation à événements discrets
+
+### Principe
+
+Le temps ne s'écoule pas en continu : la simulation extrait l'événement le plus proche, avance l'horloge jusqu'à son instant, puis le traite. Ce traitement peut planifier d'autres événements. Le coût d'une simulation dépend donc du nombre d'événements (trois par colis), et non de la durée simulée.
+
+Parcours d'un colis :
+
+```
+arrivée → file d'entrée (FIFO) → trieuse → convoyeur de sa sortie → goulotte
+                                     │
+                                     └─ convoyeur plein → goulotte de rejet (débordement)
+```
+
+### Événements
+
+| Événement | Effet |
+|---|---|
+| `ArriveeColis` | Le colis rejoint la file d'entrée ; la trieuse démarre si elle est libre |
+| `FinTraitement` | Le colis est dirigé vers le convoyeur de sa sortie, ou déborde vers le rejet ; la trieuse prend le colis suivant |
+| `FinTransit` | Le colis en tête du convoyeur atteint sa goulotte |
+
+Les événements sont regroupés dans un `std::variant` et traités avec `std::visit`. Ce type somme n'exige ni allocation dynamique ni hiérarchie de classes virtuelles, et le compilateur signale tout type d'événement non traité.
+
+Un `FinTransit` ne désigne qu'une sortie, et non un colis. Tous les colis d'un convoyeur ont la même durée de transit et y entrent dans l'ordre : ils en sortent donc dans le même ordre, et le colis concerné est toujours celui en tête de file.
+
+### `Echeancier`
+
+File de priorité des événements à venir, implémentée par un tas binaire minimal dans un `std::vector` (`std::ranges::push_heap` et `pop_heap`).
+
+| Opération | Complexité |
+|---|---|
+| `planifier` | O(log n) |
+| `extraire` | O(log n) |
+| `prochain_instant` | O(1) |
+
+- Ordre total : deux événements simultanés sont départagés par leur numéro de planification. Le premier planifié est traité en premier, ce qui rend la simulation déterministe.
+- `std::priority_queue` n'expose son sommet qu'en référence constante : l'événement devrait être copié. Avec `pop_heap`, il est placé en fin de vecteur, d'où il est déplacé.
+
+### Conservation des colis
+
+À tout instant : colis arrivés = en attente + en traitement + en transit + livrés. Un test vérifie cet invariant après chacun des événements d'une simulation de 2 000 colis sous forte charge.
+
+### `GenerateurColis`
+
+Flux de colis pseudo-aléatoire, entièrement déterminé par une graine.
+
+- Arrivées : intervalles de loi exponentielle (processus de Poisson), tirés par la méthode de l'inverse : `-moyenne × ln(1 - U)`.
+- Destinations et poids : tirages uniformes ; priorités : tirage pondéré.
+- Reproductibilité multiplateforme : le moteur `std::mt19937_64` est entièrement spécifié par la norme, mais l'algorithme des distributions standard (`std::uniform_int_distribution`, etc.) varie selon la bibliothèque. Les distributions sont donc écrites à la main : entier uniforme sans biais par rejet, réel uniforme sur 53 bits.
 
 ## Qualité
 
