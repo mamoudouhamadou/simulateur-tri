@@ -17,7 +17,10 @@ add_executable(tri_tests
     test_code_destination.cpp
     test_colis.cpp
     test_convoyeur.cpp
-    test_plan_de_tri.cpp)
+    test_echeancier.cpp
+    test_generateur.cpp
+    test_plan_de_tri.cpp
+    test_simulation.cpp)
 
 target_link_libraries(tri_tests PRIVATE tri::noyau GTest::gtest_main)
 tri_activer_avertissements(tri_tests)

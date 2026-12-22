@@ -19,6 +19,11 @@ Simuler un centre de tri de colis (convoyeurs, files d'attente, priorités, sort
 | `Priorite` | `Economique`, `Standard`, `Express` |
 | `Convoyeur` | File FIFO de capacité bornée, avec une durée de transit |
 | `PlanDeTri` | Table d'acheminement : destination → sortie, avec une sortie de rejet |
+| `Echeancier` | File de priorité des événements à venir (tas binaire) |
+| `Simulation` | Simulation à événements discrets : file d'entrée, trieuse, convoyeurs, goulottes |
+| `GenerateurColis` | Flux de colis pseudo-aléatoire et reproductible (arrivées de Poisson, graine fixe) |
+
+Parcours d'un colis : arrivée → file d'attente d'entrée → trieuse → convoyeur de sa sortie → goulotte. Un colis dont le convoyeur est plein déborde vers la goulotte de rejet. La même graine produit la même simulation, sur toutes les plateformes.
 
 Les choix de structures de données sont détaillés dans [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 

@@ -19,7 +19,10 @@ add_library(tri_noyau
     src/code_destination.cpp
     src/colis.cpp
     src/convoyeur.cpp
-    src/plan_de_tri.cpp)
+    src/echeancier.cpp
+    src/generateur.cpp
+    src/plan_de_tri.cpp
+    src/simulation.cpp)
 add_library(tri::noyau ALIAS tri_noyau)
 
 target_include_directories(tri_noyau PUBLIC ${PROJECT_SOURCE_DIR}/include)
