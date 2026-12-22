@@ -1,4 +1,4 @@
-// File FIFO bornée (convoyeur) : std::deque, tampon circulaire, liste chaînée.
+// File FIFO bornée (convoyeur) : tampon circulaire (noyau), std::deque, liste chaînée.
 //
 // Régime établi : la file contient n colis ; chaque itération dépose un colis
 // et en retire un. Les trois structures sont en O(1) : seule la constante
@@ -56,9 +56,11 @@ void tailles(benchmark::internal::Benchmark* benchmark) {
 
 }  // namespace
 
-BENCHMARK(BM_DeposerRetirer<tri::Convoyeur>)->Name("FileBornee/deque")->Apply(tailles);
-BENCHMARK(BM_DeposerRetirer<tri::alternatives::TamponCirculaire<tri::Colis>>)
+BENCHMARK(BM_DeposerRetirer<tri::Convoyeur>)
     ->Name("FileBornee/tampon_circulaire")
+    ->Apply(tailles);
+BENCHMARK(BM_DeposerRetirer<tri::alternatives::DequeBornee<tri::Colis>>)
+    ->Name("FileBornee/deque")
     ->Apply(tailles);
 BENCHMARK(BM_DeposerRetirer<tri::alternatives::ListeBornee<tri::Colis>>)
     ->Name("FileBornee/liste")

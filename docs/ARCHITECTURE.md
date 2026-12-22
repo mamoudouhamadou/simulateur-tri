@@ -22,7 +22,8 @@ Une horloge dédiée, `HorlogeSimulee`, définit les types `Instant` et `Duree` 
 
 - Représentation : `std::array<char, 3>`, de taille fixe, sans allocation dynamique et trivialement copiable.
 - Construction uniquement par `CodeDestination::depuis`, qui valide le format (lettre, chiffre, lettre) et les lettres exclues par Postes Canada. Un objet existant est donc toujours valide.
-- Hachage : les trois caractères sont empaquetés dans un entier de 32 bits (`cle()`). Deux codes distincts produisent toujours deux clés distinctes.
+- Indice dense (`indice()`) : la formule `(lettre1 × 10 + chiffre) × 26 + lettre2` donne à chaque code un indice unique dans [0, 6 760). C'est un hachage parfait propre au format, utilisé par la table à adressage direct de `PlanDeTri`. Un test vérifie l'unicité sur les 3 600 codes valides.
+- Clé et hachage (`cle()`, `std::hash`) : les trois caractères empaquetés dans un entier de 32 bits, pour les conteneurs génériques comparés dans les mesures de performance.
 
 ### `Colis`
 
@@ -32,7 +33,7 @@ Une horloge dédiée, `HorlogeSimulee`, définit les types `Instant` et `Duree` 
 
 ### `Convoyeur`
 
-File FIFO de capacité bornée, implémentée avec `std::deque`.
+File FIFO de capacité bornée, implémentée avec un tampon circulaire (`TamponCirculaire<Colis>`) : un tableau alloué une seule fois à la construction, une tête et une taille. La position de fin « fait le tour » du tableau.
 
 | Opération | Complexité |
 |---|---|
@@ -40,18 +41,25 @@ File FIFO de capacité bornée, implémentée avec `std::deque`.
 | `retirer` (retrait en tête) | O(1) |
 | `prochain` (consultation) | O(1) |
 
-Un `std::vector` imposerait un retrait en tête en O(n). Un dépôt sur un convoyeur plein est refusé (`[[nodiscard]] bool`) : la décision (attendre, dévier) revient à l'appelant. Un tampon circulaire et une liste chaînée sont comparés à `std::deque` dans la section « Mesures de performance ».
+- La capacité d'un convoyeur est fixe : toute la mémoire peut être allouée d'avance, et aucune allocation n'a lieu pendant la simulation.
+- Le stockage est rempli au fil des premiers dépôts puis réutilisé par affectation : `Colis` n'a pas besoin de constructeur par défaut. Un élément retiré reste en mémoire jusqu'à la réutilisation de sa case, ce qui convient à une valeur légère.
+- Un dépôt sur un convoyeur plein est refusé (`[[nodiscard]] bool`) : la décision (attendre, dévier) revient à l'appelant.
+- Structure initiale : `std::deque`. Le tampon circulaire a été adopté après mesure (voir « Mesures de performance »).
 
 ### `PlanDeTri`
 
-Table d'acheminement implémentée avec `std::unordered_map<CodeDestination, NumeroSortie>`.
+Table d'acheminement à adressage direct : un tableau de 6 760 entiers de 16 bits (13,5 Kio), indexé par `CodeDestination::indice()`. La valeur sentinelle 65 535 signifie « aucune association » ; le constructeur refuse donc 65 535 sorties ou plus.
 
-| Opération | Complexité moyenne | Pire cas |
-|---|---|---|
-| `associer` | O(1) | O(n) |
-| `sortie_pour` | O(1) | O(n) |
+| Opération | Complexité (pire cas) |
+|---|---|
+| `associer` | O(1) |
+| `sortie_pour` | O(1) |
+| `connait` | O(1) |
 
-Un `std::map` offrirait O(log n) et un parcours ordonné, dont le tri n'a pas besoin. Un code inconnu est dirigé vers la sortie de rejet plutôt que de provoquer une erreur : un colis mal adressé ne doit pas arrêter le centre de tri.
+- Aucun calcul de hachage, aucune collision, aucune allocation après la construction ; la table tient dans le cache du processeur.
+- Contreparties : la structure dépend du format des codes canadiens, et sa taille est fixe même si peu de codes sont associés.
+- Un code inconnu est dirigé vers la sortie de rejet plutôt que de provoquer une erreur : un colis mal adressé ne doit pas arrêter le centre de tri.
+- Structure initiale : `std::unordered_map` (O(1) en moyenne, O(n) dans le pire cas). La table directe a été adoptée après mesure (voir « Mesures de performance »).
 
 ## Simulation à événements discrets
 
@@ -150,8 +158,8 @@ Le centile utilise la méthode du rang le plus proche. Il est obtenu par `std::n
 
 | Benchmark | Structure du noyau | Concurrentes | Opération mesurée |
 |---|---|---|---|
-| `Plan/*` | `std::unordered_map` | `std::map`, vecteur trié, table à adressage direct | Recherche d'une sortie |
-| `FileBornee/*` | `std::deque` | tampon circulaire, liste chaînée | Un dépôt et un retrait en régime établi |
+| `Plan/*` | table à adressage direct | `std::unordered_map` (structure initiale), `std::map`, vecteur trié | Recherche d'une sortie |
+| `FileBornee/*` | tampon circulaire | `std::deque` (structure initiale), liste chaînée | Un dépôt et un retrait en régime établi |
 | `Echeancier/*` | tas sur `std::vector` | `std::priority_queue`, `std::set` | Modèle « hold » : extraire, puis planifier |
 | `Simulation/*` | — | trois stratégies de file d'entrée | Simulation complète de n colis |
 
@@ -162,6 +170,8 @@ Le modèle « hold » est la référence pour mesurer une file d'événements de
 - **La complexité ne suffit pas à choisir.** Le tas binaire et `std::set` sont tous deux en O(log n), mais le tas est 2,4 à 5,3 fois plus rapide : un tableau contigu, sans allocation par élément.
 - **La hiérarchie de la mémoire est visible.** Le coût d'une opération sur l'échéancier croît plus vite que log n quand les événements (56 octets chacun) dépassent le cache L2, puis le cache L3.
 - **Une structure spécialisée bat une structure générique** quand le domaine le permet : la table à adressage direct exploite le format fixe des codes de destination.
+- **Accélérer une partie n'accélère pas forcément le tout** (loi d'Amdahl). La table directe et le tampon circulaire ont été adoptés dans le noyau. Sur la simulation complète, l'écart avant/après est resté dans le bruit de mesure : la recherche d'une sortie et les opérations de convoyeur ne pèsent que quelques pour cent du coût par colis, dominé par l'échéancier. Les deux structures sont conservées pour leur garantie O(1) dans le pire cas et l'absence d'allocation pendant la simulation.
+- **Vérifier le comportement avant de mesurer la vitesse.** La simulation étant déterministe, la sortie de `comparer_strategies` est restée identique ligne pour ligne après le changement de structures.
 - Les résultats chiffrés figurent dans le [README](../README.md#mesures-de-performance-des-structures-de-données).
 
 ## Qualité

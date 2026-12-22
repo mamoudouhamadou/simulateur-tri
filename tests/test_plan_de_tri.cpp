@@ -51,3 +51,8 @@ TEST(PlanDeTri, RefuseUneAssociationVersUneSortieInexistante) {
                  std::out_of_range);
     EXPECT_EQ(plan.nombre_associations(), 0U);
 }
+
+TEST(PlanDeTri, RefuseLeNombreDeSortiesReservePourLaSentinelle) {
+    EXPECT_THROW(PlanDeTri(65'535, NumeroSortie{0}), std::invalid_argument);
+    EXPECT_NO_THROW(PlanDeTri(65'534, NumeroSortie{0}));
+}

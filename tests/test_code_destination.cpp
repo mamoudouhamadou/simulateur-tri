@@ -1,7 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <functional>
 #include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include "tri/code_destination.hpp"
 
@@ -47,4 +51,24 @@ TEST(CodeDestination, CodesDifferentsOntDesClesDifferentes) {
     EXPECT_NE(CodeDestination::depuis("G1V").cle(), CodeDestination::depuis("G1W").cle());
     EXPECT_NE(CodeDestination::depuis("G1V").cle(), CodeDestination::depuis("H1V").cle());
     EXPECT_NE(CodeDestination::depuis("G1V").cle(), CodeDestination::depuis("G2V").cle());
+}
+
+TEST(CodeDestination, LIndiceEstUniqueEtDansLesBornesPourChaqueCodeValide) {
+    // Parcourt les 3 600 codes valides : chacun doit avoir son propre indice,
+    // inférieur à nombre_indices (condition de la table à adressage direct).
+    std::vector<bool> deja_vu(CodeDestination::nombre_indices, false);
+    std::size_t nombre = 0;
+    for (const char premiere : std::string_view{"ABCEGHJKLMNPRSTVXY"}) {
+        for (char chiffre = '0'; chiffre <= '9'; ++chiffre) {
+            for (const char troisieme : std::string_view{"ABCEGHJKLMNPRSTVWXYZ"}) {
+                const auto code = CodeDestination::depuis(std::string{premiere, chiffre, troisieme});
+                const std::size_t indice = code.indice();
+                ASSERT_LT(indice, CodeDestination::nombre_indices) << code.texte();
+                ASSERT_FALSE(deja_vu[indice]) << code.texte();
+                deja_vu[indice] = true;
+                ++nombre;
+            }
+        }
+    }
+    EXPECT_EQ(nombre, 3'600U);
 }

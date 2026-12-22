@@ -34,6 +34,19 @@ public:
                octet(caracteres_[2]);
     }
 
+    // Nombre d'indices possibles : lettre × chiffre × lettre = 26 × 10 × 26.
+    static constexpr std::size_t nombre_indices = 26 * 10 * 26;
+
+    // Indice dense et unique dans [0, nombre_indices) : un « hachage parfait »
+    // propre au format lettre-chiffre-lettre. Il permet une table à adressage
+    // direct (voir PlanDeTri), sans collision ni calcul de hachage.
+    [[nodiscard]] constexpr std::size_t indice() const noexcept {
+        const auto lettre1 = static_cast<std::size_t>(caracteres_[0] - 'A');
+        const auto chiffre = static_cast<std::size_t>(caracteres_[1] - '0');
+        const auto lettre2 = static_cast<std::size_t>(caracteres_[2] - 'A');
+        return (lettre1 * 10 + chiffre) * 26 + lettre2;
+    }
+
     friend bool operator==(const CodeDestination&, const CodeDestination&) = default;
 
 private:

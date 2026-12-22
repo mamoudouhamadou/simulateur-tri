@@ -5,15 +5,15 @@
 // qu'elles remplaceraient, et sont vérifiées par tests/test_alternatives.cpp.
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <list>
 #include <map>
 #include <optional>
 #include <queue>
 #include <set>
-#include <stdexcept>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -25,64 +25,38 @@
 namespace tri::alternatives {
 
 // ---------------------------------------------------------------------------
-// Files FIFO bornées (concurrentes de Convoyeur, sur std::deque)
+// Files FIFO bornées (concurrentes de Convoyeur, sur tampon circulaire)
 // ---------------------------------------------------------------------------
 
-// Tampon circulaire : un tableau de taille fixe et deux indices (tête, taille).
-// Les éléments ne bougent jamais ; l'indice de fin « fait le tour » du tableau.
-// Une seule zone de mémoire contiguë, allouée une fois : très bonne localité.
-//
-// Le stockage est un std::vector rempli au fil des premiers dépôts, puis
-// réutilisé par affectation : T n'a pas besoin de constructeur par défaut
-// (Colis n'en a pas). Limite : un élément retiré reste en mémoire jusqu'à ce
-// que sa case soit réutilisée, ce qui convient à des valeurs légères.
+// File sur std::deque : la structure initiale du convoyeur. Des blocs de
+// taille fixe, alloués et libérés au fil des dépôts et des retraits.
 template <typename T>
-class TamponCirculaire {
+class DequeBornee {
 public:
-    explicit TamponCirculaire(std::size_t capacite) : capacite_(capacite) {
-        if (capacite_ == 0) {
-            throw std::invalid_argument("la capacite doit etre positive");
-        }
-        stockage_.reserve(capacite_);
-    }
+    explicit DequeBornee(std::size_t capacite) : capacite_(capacite) {}
 
     [[nodiscard]] bool deposer(const T& valeur) {
-        if (taille_ == capacite_) {
+        if (file_.size() == capacite_) {
             return false;
         }
-        std::size_t fin = tete_ + taille_;
-        if (fin >= capacite_) {
-            fin -= capacite_;  // évite l'opérateur %, plus coûteux qu'une soustraction
-        }
-        // Les cases sont écrites pour la première fois dans l'ordre 0, 1, 2… :
-        // une case jamais écrite est toujours la suivante du vecteur.
-        if (fin == stockage_.size()) {
-            stockage_.push_back(valeur);
-        } else {
-            stockage_[fin] = valeur;
-        }
-        ++taille_;
+        file_.push_back(valeur);
         return true;
     }
 
     [[nodiscard]] std::optional<T> retirer() {
-        if (taille_ == 0) {
+        if (file_.empty()) {
             return std::nullopt;
         }
-        std::optional<T> tete{stockage_[tete_]};
-        tete_ = (tete_ + 1 == capacite_) ? 0 : tete_ + 1;
-        --taille_;
+        std::optional<T> tete{file_.front()};
+        file_.pop_front();
         return tete;
     }
 
-    [[nodiscard]] std::size_t taille() const noexcept { return taille_; }
-    [[nodiscard]] std::size_t capacite() const noexcept { return capacite_; }
+    [[nodiscard]] std::size_t taille() const noexcept { return file_.size(); }
 
 private:
     std::size_t capacite_;
-    std::size_t tete_ = 0;
-    std::size_t taille_ = 0;
-    std::vector<T> stockage_;
+    std::deque<T> file_;
 };
 
 // File sur liste chaînée : un nœud alloué par élément, dispersé en mémoire.
@@ -116,8 +90,27 @@ private:
 };
 
 // ---------------------------------------------------------------------------
-// Tables d'acheminement (concurrentes de PlanDeTri, sur std::unordered_map)
+// Tables d'acheminement (concurrentes de PlanDeTri, table à adressage direct)
 // ---------------------------------------------------------------------------
+
+// Table de hachage : la structure initiale du plan de tri. O(1) en moyenne,
+// mais un calcul de hachage, une division par le nombre d'alvéoles et des
+// nœuds alloués séparément (listes chaînées dans les alvéoles).
+class PlanHachage {
+public:
+    explicit PlanHachage(NumeroSortie rejet) : rejet_(rejet) {}
+    void associer(const CodeDestination& code, NumeroSortie sortie) {
+        table_.insert_or_assign(code, sortie);
+    }
+    [[nodiscard]] NumeroSortie sortie_pour(const CodeDestination& code) const {
+        const auto trouve = table_.find(code);
+        return trouve != table_.end() ? trouve->second : rejet_;
+    }
+
+private:
+    NumeroSortie rejet_;
+    std::unordered_map<CodeDestination, NumeroSortie> table_;
+};
 
 // Arbre rouge-noir : recherche en O(log n), une allocation par nœud.
 class PlanArbre {
@@ -164,37 +157,6 @@ private:
     };
     NumeroSortie rejet_;
     std::vector<Entree> table_;
-};
-
-// Table à adressage direct : chaque code possible a sa case, calculée par
-// une formule (lettre × chiffre × lettre = 26 × 10 × 26 = 6 760 cases).
-// Recherche en O(1) dans le pire cas, sans hachage ni collision ;
-// 13,5 Kio de mémoire, qui tiennent dans le cache du processeur.
-class PlanTableDirecte {
-public:
-    explicit PlanTableDirecte(NumeroSortie rejet) : rejet_(rejet) { table_.fill(absent); }
-    void associer(const CodeDestination& code, NumeroSortie sortie) {
-        table_[indice(code)] = sortie.valeur;
-    }
-    [[nodiscard]] NumeroSortie sortie_pour(const CodeDestination& code) const {
-        const std::uint16_t valeur = table_[indice(code)];
-        return valeur == absent ? rejet_ : NumeroSortie{valeur};
-    }
-
-private:
-    static constexpr std::uint16_t absent = 0xFFFF;
-    static constexpr std::size_t nombre_cases = 26 * 10 * 26;
-
-    static std::size_t indice(const CodeDestination& code) noexcept {
-        const auto texte = code.texte();
-        const auto lettre1 = static_cast<std::size_t>(texte[0] - 'A');
-        const auto chiffre = static_cast<std::size_t>(texte[1] - '0');
-        const auto lettre2 = static_cast<std::size_t>(texte[2] - 'A');
-        return (lettre1 * 10 + chiffre) * 26 + lettre2;
-    }
-
-    NumeroSortie rejet_;
-    std::array<std::uint16_t, nombre_cases> table_{};
 };
 
 // ---------------------------------------------------------------------------

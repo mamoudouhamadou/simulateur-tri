@@ -61,11 +61,11 @@ void tailles(benchmark::internal::Benchmark* benchmark) {
 
 }  // namespace
 
-BENCHMARK(BM_Recherche<tri::PlanDeTri>)->Name("Plan/unordered_map")->Apply(tailles);
+BENCHMARK(BM_Recherche<tri::PlanDeTri>)->Name("Plan/table_directe")->Apply(tailles);
+BENCHMARK(BM_Recherche<tri::alternatives::PlanHachage>)
+    ->Name("Plan/unordered_map")
+    ->Apply(tailles);
 BENCHMARK(BM_Recherche<tri::alternatives::PlanArbre>)->Name("Plan/map")->Apply(tailles);
 BENCHMARK(BM_Recherche<tri::alternatives::PlanVecteurTrie>)
     ->Name("Plan/vecteur_trie")
-    ->Apply(tailles);
-BENCHMARK(BM_Recherche<tri::alternatives::PlanTableDirecte>)
-    ->Name("Plan/table_directe")
     ->Apply(tailles);

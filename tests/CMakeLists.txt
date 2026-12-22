@@ -23,7 +23,8 @@ add_executable(tri_tests
     test_generateur.cpp
     test_metriques.cpp
     test_plan_de_tri.cpp
-    test_simulation.cpp)
+    test_simulation.cpp
+    test_tampon_circulaire.cpp)
 
 target_link_libraries(tri_tests PRIVATE tri::noyau GTest::gtest_main)
 # Les structures concurrentes des benchmarks sont aussi testées.

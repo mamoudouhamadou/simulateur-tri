@@ -28,7 +28,9 @@ namespace alt = tri::alternatives;
 template <typename File>
 class FileBornee : public testing::Test {};
 
-using FilesBornees = testing::Types<alt::TamponCirculaire<tri::Colis>, alt::ListeBornee<tri::Colis>>;
+// La référence (Convoyeur) repose sur un tampon circulaire : comparer celui-ci
+// à std::deque sur de nombreux tours vérifie aussi le tampon lui-même.
+using FilesBornees = testing::Types<alt::DequeBornee<tri::Colis>, alt::ListeBornee<tri::Colis>>;
 TYPED_TEST_SUITE(FileBornee, FilesBornees);
 
 TYPED_TEST(FileBornee, RespecteLOrdreEtLaCapaciteMemeApresPlusieursTours) {
@@ -60,16 +62,12 @@ TYPED_TEST(FileBornee, RespecteLOrdreEtLaCapaciteMemeApresPlusieursTours) {
     EXPECT_FALSE(file.retirer().has_value());
 }
 
-TEST(TamponCirculaire, RefuseUneCapaciteNulle) {
-    EXPECT_THROW(alt::TamponCirculaire<tri::Colis>{0}, std::invalid_argument);
-}
-
 // ----- Tables d'acheminement -----
 
 template <typename Plan>
 class TableAcheminement : public testing::Test {};
 
-using Plans = testing::Types<alt::PlanArbre, alt::PlanVecteurTrie, alt::PlanTableDirecte>;
+using Plans = testing::Types<alt::PlanHachage, alt::PlanArbre, alt::PlanVecteurTrie>;
 TYPED_TEST_SUITE(TableAcheminement, Plans);
 
 TYPED_TEST(TableAcheminement, DonneLesMemesSortiesQuePlanDeTri) {

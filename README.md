@@ -18,8 +18,8 @@ Simuler un centre de tri de colis (convoyeurs, files d'attente, priorités, sort
 | `Colis` | Objet-valeur immuable : identifiant, destination, poids en grammes, priorité, instant d'arrivée |
 | `CodeDestination` | Région de tri d'acheminement canadienne validée (ex. `G1V`) |
 | `Priorite` | `Economique`, `Standard`, `Express` |
-| `Convoyeur` | File FIFO de capacité bornée, avec une durée de transit |
-| `PlanDeTri` | Table d'acheminement : destination → sortie, avec une sortie de rejet |
+| `Convoyeur` | File FIFO de capacité bornée (tampon circulaire), avec une durée de transit |
+| `PlanDeTri` | Table d'acheminement à adressage direct : destination → sortie, avec une sortie de rejet |
 | `Echeancier` | File de priorité des événements à venir (tas binaire) |
 | `Simulation` | Simulation à événements discrets : file d'entrée, trieuse, convoyeurs, goulottes |
 | `GenerateurColis` | Flux de colis pseudo-aléatoire et reproductible (arrivées de Poisson, graine fixe) |
@@ -63,11 +63,11 @@ Reproduire les mesures :
 
 ## Mesures de performance des structures de données
 
-Chaque structure du noyau est mesurée avec Google Benchmark contre des structures concurrentes de même interface (`benchmarks/alternatives.hpp`), elles-mêmes vérifiées par des tests. Temps CPU par opération, mode Release (`-O3`), GCC 15.2 sous Windows, processeur 4 cœurs à 2,2 GHz (cache L2 de 256 Kio par cœur, L3 de 6 Mio). Les valeurs absolues varient d'une exécution à l'autre selon la charge de la machine ; les rapports entre structures sont restés stables sur deux exécutions.
+Chaque structure du noyau est mesurée avec Google Benchmark contre des structures concurrentes de même interface (`benchmarks/alternatives.hpp`), elles-mêmes vérifiées par des tests. Pour la table d'acheminement et la file du convoyeur, la structure initiale du projet a été remplacée par la plus rapide (voir « Adoption dans le noyau » plus bas). Temps CPU par opération, mode Release (`-O3`), GCC 15.2 sous Windows, processeur 4 cœurs à 2,2 GHz (cache L2 de 256 Kio par cœur, L3 de 6 Mio). Les valeurs absolues varient d'une exécution à l'autre selon la charge de la machine ; les rapports entre structures sont restés stables sur deux exécutions.
 
 ### Table d'acheminement : recherche d'une sortie
 
-| Codes associés (n) | `unordered_map` (noyau) | `map` | vecteur trié | table directe |
+| Codes associés (n) | `unordered_map` (initiale) | `map` | vecteur trié | table directe (adoptée) |
 |---|---|---|---|---|
 | 8 | 59 ns | 32 ns | 35 ns | **4,5 ns** |
 | 64 | 64 ns | 61 ns | 70 ns | **5,5 ns** |
@@ -79,7 +79,7 @@ Chaque structure du noyau est mesurée avec Google Benchmark contre des structur
 
 ### File bornée du convoyeur : un dépôt et un retrait
 
-| Colis en file (n) | `std::deque` (noyau) | tampon circulaire | liste chaînée |
+| Colis en file (n) | `std::deque` (initiale) | tampon circulaire (adopté) | liste chaînée |
 |---|---|---|---|
 | 16 | 14,1 ns | **11,2 ns** | 75 ns |
 | 4 096 | 13,1 ns | **9,8 ns** | 105 ns |
@@ -110,6 +110,15 @@ Chaque structure du noyau est mesurée avec Google Benchmark contre des structur
 | 256 000 | 500 ms | 484 ms | 547 ms |
 
 Google Benchmark ajuste ces mesures à une courbe en O(n log n) avec une erreur quadratique moyenne de 4 à 10 %, conformément à l'analyse (trois événements par colis, chacun en O(log n)). Le débit est d'environ 500 000 à 900 000 colis par seconde.
+
+### Adoption dans le noyau
+
+La table directe et le tampon circulaire ont remplacé `std::unordered_map` et `std::deque` dans `PlanDeTri` et `Convoyeur`, sans changer leur interface publique.
+
+- **Comportement inchangé** : tous les tests passent, et la sortie de `comparer_strategies` (9 simulations de 20 000 colis) est identique ligne pour ligne avant et après.
+- **Simulation complète** : les deux versions ont été mesurées en alternance, trois fois chacune. L'écart avant/après est resté entre −4 % et +7 % selon la taille et la stratégie, dans les deux sens, alors que des benchmarks témoins, au code identique dans les deux versions, variaient de plus de 30 % d'une exécution à l'autre. **Aucun gain global n'est mesurable sur cette machine.**
+- C'est l'effet attendu (loi d'Amdahl) : la recherche d'une sortie et les opérations du convoyeur ne représentent que quelques pour cent du coût d'un colis, dominé par l'échéancier. Accélérer de 10 fois une partie qui pèse 3 % ne fait gagner qu'environ 3 %.
+- Les deux structures sont conservées pour leurs garanties : temps constant dans le pire cas, et aucune allocation de mémoire pendant la simulation. Le prochain gain viendrait de l'échéancier (par exemple, des événements plus compacts).
 
 Reproduire les mesures (préréglage optimisé, qui active les benchmarks) :
 
