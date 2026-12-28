@@ -41,7 +41,7 @@ File FIFO de capacité bornée, implémentée avec un tampon circulaire (`Tampon
 | `retirer` (retrait en tête) | O(1) |
 | `prochain` (consultation) | O(1) |
 
-- La capacité d'un convoyeur est fixe : toute la mémoire peut être allouée d'avance, et aucune allocation n'a lieu pendant la simulation.
+- La capacité d'un convoyeur est fixe : toute sa mémoire est réservée à la construction, et ses opérations n'allouent plus ensuite.
 - Le stockage est rempli au fil des premiers dépôts puis réutilisé par affectation : `Colis` n'a pas besoin de constructeur par défaut. Un élément retiré reste en mémoire jusqu'à la réutilisation de sa case, ce qui convient à une valeur légère.
 - Un dépôt sur un convoyeur plein est refusé (`[[nodiscard]] bool`) : la décision (attendre, dévier) revient à l'appelant.
 - Structure initiale : `std::deque`. Le tampon circulaire a été adopté après mesure (voir « Mesures de performance »).
@@ -170,7 +170,7 @@ Le modèle « hold » est la référence pour mesurer une file d'événements de
 - **La complexité ne suffit pas à choisir.** Le tas binaire et `std::set` sont tous deux en O(log n), mais le tas est 2,4 à 5,3 fois plus rapide : un tableau contigu, sans allocation par élément.
 - **La hiérarchie de la mémoire est visible.** Le coût d'une opération sur l'échéancier croît plus vite que log n quand les événements (56 octets chacun) dépassent le cache L2, puis le cache L3.
 - **Une structure spécialisée bat une structure générique** quand le domaine le permet : la table à adressage direct exploite le format fixe des codes de destination.
-- **Accélérer une partie n'accélère pas forcément le tout** (loi d'Amdahl). La table directe et le tampon circulaire ont été adoptés dans le noyau. Sur la simulation complète, l'écart avant/après est resté dans le bruit de mesure : la recherche d'une sortie et les opérations de convoyeur ne pèsent que quelques pour cent du coût par colis, dominé par l'échéancier. Les deux structures sont conservées pour leur garantie O(1) dans le pire cas et l'absence d'allocation pendant la simulation.
+- **Un gain local ne garantit pas un gain global mesurable** (loi d'Amdahl). La table directe et le tampon circulaire ont été adoptés dans le noyau. Sur la simulation complète, la mesure avant/après n'est pas concluante : l'écart entre les médianes va de −30 % à +48 %, et des benchmarks témoins au code identique varient davantage encore. Les deux structures sont conservées pour leur garantie O(1) dans le pire cas, sans allocation après leur construction. La répartition du temps de calcul reste à établir par un profilage.
 - **Vérifier le comportement avant de mesurer la vitesse.** La simulation étant déterministe, la sortie de `comparer_strategies` est restée identique ligne pour ligne après le changement de structures.
 - Les résultats chiffrés figurent dans le [README](../README.md#mesures-de-performance-des-structures-de-données).
 

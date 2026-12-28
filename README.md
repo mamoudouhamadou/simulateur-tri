@@ -8,7 +8,7 @@ Simuler un centre de tri de colis (convoyeurs, files d'attente, priorités, sort
 
 - **Stratégies de file d'entrée** : à charge égale, le séjour moyen est identique pour toutes les stratégies (loi de conservation de Kleinrock) ; seule sa répartition change. À 95 % de charge, une priorité avec vieillissement réduit de 39 % l'attente maximale des colis économiques sans pénaliser les express.
 - **Structures de données** : une table à adressage direct recherche une sortie 8 à 17 fois plus vite que `std::unordered_map` ; un tas binaire sur `std::vector` est 2,4 à 5,3 fois plus rapide que `std::set` pour la même complexité O(log n).
-- **Optimisation mesurée** : l'adoption des structures les plus rapides n'a produit aucun gain mesurable sur la simulation complète, comme le prévoit la loi d'Amdahl. Le coût est dominé par l'échéancier.
+- **Optimisation mesurée** : après l'adoption des structures les plus rapides, l'effet sur la simulation complète reste indéterminé : la mesure avant/après était trop bruitée pour conclure. Un gain local important ne garantit pas un gain global mesurable (loi d'Amdahl).
 - **Qualité** : 86 tests, simulation déterministe, compilation sans avertissement avec GCC, Clang et MSVC, tests sous AddressSanitizer et UndefinedBehaviorSanitizer en intégration continue.
 
 ## Stack
@@ -125,9 +125,9 @@ Google Benchmark ajuste ces mesures à une courbe en O(n log n) avec une erreur 
 La table directe et le tampon circulaire ont remplacé `std::unordered_map` et `std::deque` dans `PlanDeTri` et `Convoyeur`, sans changer leur interface publique.
 
 - **Comportement inchangé** : tous les tests passent, et la sortie de `comparer_strategies` (9 simulations de 20 000 colis) est identique ligne pour ligne avant et après.
-- **Simulation complète** : les deux versions ont été mesurées en alternance, trois fois chacune. L'écart avant/après est resté entre −4 % et +7 % selon la taille et la stratégie, dans les deux sens, alors que des benchmarks témoins, au code identique dans les deux versions, variaient de plus de 30 % d'une exécution à l'autre. **Aucun gain global n'est mesurable sur cette machine.**
-- C'est l'effet attendu (loi d'Amdahl) : la recherche d'une sortie et les opérations du convoyeur ne représentent que quelques pour cent du coût d'un colis, dominé par l'échéancier. Accélérer de 10 fois une partie qui pèse 3 % ne fait gagner qu'environ 3 %.
-- Les deux structures sont conservées pour leurs garanties : temps constant dans le pire cas, et aucune allocation de mémoire pendant la simulation. Le prochain gain viendrait de l'échéancier (par exemple, des événements plus compacts).
+- **Simulation complète : résultat non concluant.** Les deux versions ont été mesurées en alternance, trois fois chacune, sur une machine chargée par d'autres programmes. L'écart entre les médianes va de −30 % à +48 % selon la taille et la stratégie, dans les deux sens. Des benchmarks témoins, au code identique dans les deux versions, présentent un écart allant jusqu'à +81 %. Ces mesures ne permettent d'affirmer ni un gain, ni une perte, ni une absence d'effet.
+- Un gain global faible reste plausible (loi d'Amdahl) : une recherche économise de l'ordre de 50 ns, alors que la simulation d'un colis coûte de l'ordre de 1 à 2 µs. Il s'agit d'une estimation tirée des mesures isolées, et non d'un profilage.
+- Les deux structures sont conservées pour leurs garanties propres : opérations en temps constant dans le pire cas, sans allocation de mémoire après leur construction. L'échéancier et la file d'entrée peuvent, eux, allouer pendant la simulation. Un profilage sur une machine au repos serait nécessaire pour déterminer où se concentre le temps de calcul.
 
 Reproduire les mesures (préréglage optimisé, qui active les benchmarks) :
 
